@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ReviewTrail } from '@/components/space/learning/ReviewTrail'
-import type { TopicReview } from '@/lib/learning-api'
+import type { ReviewStrategy, TopicReview } from '@/lib/learning-api'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -31,6 +31,37 @@ function makeReviews(count: number): TopicReview[] {
   }))
 }
 
+const strategyProps = {
+  strategies: [],
+  selectedStrategyId: "",
+  strategyLoading: false,
+  strategyError: null,
+  strategyBusy: false,
+  onStrategyChange: vi.fn(),
+  onRetryStrategies: vi.fn(),
+  onStrategySave: vi.fn(),
+  onStrategyDuplicate: vi.fn(),
+  onStrategyDelete: vi.fn(),
+};
+
+const strategies: ReviewStrategy[] = [
+  {
+    template_id: 'preset-exam-cramming',
+    name: 'Exam Cramming',
+    description: '',
+    builtin: true,
+    desired_retention: 0.95,
+    intervals: {
+      memory: [0, 1, 1, 2, 3, 4, 7],
+      concept: [1, 2, 3, 5, 7],
+      procedure: [1, 2, 3, 5],
+      design: [3, 7, 14],
+    },
+    created_at: 1,
+    updated_at: 1,
+  },
+]
+
 function renderTrail(reviews: TopicReview[]) {
   return render(
     <ReviewTrail
@@ -39,6 +70,16 @@ function renderTrail(reviews: TopicReview[]) {
       retentionBusy={false}
       retentionError={null}
       onRetentionChange={vi.fn()}
+      strategies={strategies}
+      selectedStrategyId=""
+      strategyLoading={false}
+      strategyError={null}
+      strategyBusy={false}
+      onStrategyChange={vi.fn()}
+      onRetryStrategies={vi.fn()}
+      onStrategySave={vi.fn()}
+      onStrategyDuplicate={vi.fn()}
+      onStrategyDelete={vi.fn()}
       zh={false}
       onSelect={vi.fn()}
       onStartReview={vi.fn()}
@@ -63,6 +104,7 @@ describe('ReviewTrail interactions', () => {
     const onStartReview = vi.fn()
     render(
       <ReviewTrail
+        {...strategyProps}
         reviews={makeReviews(1)}
         desiredRetention={0.9}
         retentionBusy={false}
@@ -84,6 +126,7 @@ describe('ReviewTrail interactions', () => {
   it('keeps the retention setting available and disables it while saving', () => {
     const onRetentionChange = vi.fn()
     const props = {
+      ...strategyProps,
       reviews: [],
       desiredRetention: 0.9,
       retentionBusy: false,

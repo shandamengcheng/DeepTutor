@@ -1,8 +1,8 @@
-"use client"
+"use client";
 
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next"
-import Link from 'next/link'
+import { useTranslation } from "react-i18next";
+import Link from "next/link";
 import {
   ArrowRight,
   Check,
@@ -22,10 +22,13 @@ import {
   type ObjectiveReport,
 } from "@/lib/learning-api";
 
-import { masterySectionRoute, type MasterySectionSession } from '@/lib/mastery-study-route'
+import {
+  masterySectionRoute,
+  type MasterySectionSession,
+} from "@/lib/mastery-study-route";
 
 import { knowledgeTypeLabel, topicDisplayName, type Translate } from "./format";
-import { ObjectiveDetail } from "./ObjectiveDetail"
+import { ObjectiveDetail } from "./ObjectiveDetail";
 
 function statusLabel(point: MapKnowledgePoint, t: Translate) {
   if (point.mastery_source === "learner") return t("Marked as known");
@@ -88,7 +91,7 @@ export function ModuleOutline({
   onOverride,
   sessions = [],
 }: {
-  topic: MasteryTopic
+  topic: MasteryTopic;
   revision: number;
   selectedId: string | null;
   zh: boolean;
@@ -97,20 +100,21 @@ export function ModuleOutline({
     objectiveId: string,
     mastered: boolean,
     note: string,
-  ) => Promise<void>
-  sessions?: readonly MasterySectionSession[]
+  ) => Promise<void>;
+  sessions?: readonly MasterySectionSession[];
 }) {
   const { t } = useTranslation();
   const nextId = topic.next.knowledge_point_id;
-  const topicName = topicDisplayName(topic, t)
-  const [openModules, setOpenModules] = useState<Record<string, boolean>>({})
+  const topicName = topicDisplayName(topic, t);
+  const [openModules, setOpenModules] = useState<Record<string, boolean>>({});
   const defaultModuleId =
-    topic.map.modules.find(module => module.knowledge_points.some(point => point.id === nextId))
-      ?.id ?? topic.map.modules[0]?.id
-  const isOpen = (module: MasteryTopic['map']['modules'][number]) =>
-    module.knowledge_points.some(point => point.id === selectedId) ||
-    (openModules[module.id] ?? module.id === defaultModuleId)
-  const allOpen = topic.map.modules.every(isOpen)
+    topic.map.modules.find((module) =>
+      module.knowledge_points.some((point) => point.id === nextId),
+    )?.id ?? topic.map.modules[0]?.id;
+  const isOpen = (module: MasteryTopic["map"]["modules"][number]) =>
+    module.knowledge_points.some((point) => point.id === selectedId) ||
+    (openModules[module.id] ?? module.id === defaultModuleId);
+  const allOpen = topic.map.modules.every(isOpen);
 
   return (
     // One card per module rather than one card divided into modules. A module
@@ -124,7 +128,7 @@ export function ModuleOutline({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
         <span>
-          {t('{{modules}} modules · {{points}} knowledge points', {
+          {t("{{modules}} modules · {{points}} knowledge points", {
             modules: topic.map.modules.length,
             points: topic.map.counts.total,
           })}
@@ -132,47 +136,57 @@ export function ModuleOutline({
         <button
           type="button"
           onClick={() => {
-            if (allOpen) onSelect(null)
+            if (allOpen) onSelect(null);
             setOpenModules(
-              Object.fromEntries(topic.map.modules.map(module => [module.id, !allOpen]))
-            )
+              Object.fromEntries(
+                topic.map.modules.map((module) => [module.id, !allOpen]),
+              ),
+            );
           }}
           className="min-h-9 rounded-md px-2 font-medium hover:bg-[var(--muted)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
-          {allOpen ? t('Collapse all modules') : t('Expand all modules')}
+          {allOpen ? t("Collapse all modules") : t("Expand all modules")}
         </button>
       </div>
       {topic.map.modules.map((module, moduleIndex) => {
-        const open = isOpen(module)
-        const contentId = `mastery-module-${module.id}`
+        const open = isOpen(module);
+        const contentId = `mastery-module-${module.id}`;
         return (
-        <div
-          key={module.id}
-          className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]"
+          <div
+            key={module.id}
+            className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]"
           >
-          <h3>
-            <button
+            <h3>
+              <button
                 type="button"
                 aria-expanded={open}
                 aria-controls={contentId}
                 onClick={() => {
-                  if (open && module.knowledge_points.some(point => point.id === selectedId))
-                    onSelect(null)
-                  setOpenModules(current => ({ ...current, [module.id]: !open }))
+                  if (
+                    open &&
+                    module.knowledge_points.some(
+                      (point) => point.id === selectedId,
+                    )
+                  )
+                    onSelect(null);
+                  setOpenModules((current) => ({
+                    ...current,
+                    [module.id]: !open,
+                  }));
                 }}
                 className="flex min-h-14 w-full items-center gap-3 bg-[var(--secondary)] px-4 py-3 text-left transition-colors hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <span className="text-xs text-[var(--muted-foreground)]">
-                  {t("Module {{n}}", { n: moduleIndex + 1 })}
-                </span>{' '}
+                      {t("Module {{n}}", { n: moduleIndex + 1 })}
+                    </span>{" "}
                     {module.name.trim() !== topicName.trim() && (
-                  <span className="break-words text-sm font-semibold text-[var(--foreground)]">
-                    {module.name}
+                      <span className="break-words text-sm font-semibold text-[var(--foreground)]">
+                        {module.name}
+                      </span>
+                    )}
                   </span>
-                )}
-                </span>
                   {module.objective.trim() && (
                     <span className="mt-1 block text-xs leading-5 text-[var(--muted-foreground)]">
                       {module.objective}
@@ -181,24 +195,28 @@ export function ModuleOutline({
                 </span>
                 <span
                   className="shrink-0 text-xs tabular-nums text-[var(--muted-foreground)]"
-                  aria-label={t('{{mastered}} of {{total}} mastered', {
+                  aria-label={t("{{mastered}} of {{total}} mastered", {
                     mastered: module.mastered,
                     total: module.total,
                   })}
                 >
                   {module.mastered}/{module.total}
                 </span>
-              <ChevronRight
+                <ChevronRight
                   aria-hidden="true"
-                  className={`h-4 w-4 shrink-0 text-[var(--muted-foreground)] transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+                  className={`h-4 w-4 shrink-0 text-[var(--muted-foreground)] transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
                 />
               </button>
             </h3>
-            <ul id={contentId} hidden={!open} className="divide-y divide-[var(--border)]">
+            <ul
+              id={contentId}
+              hidden={!open}
+              className="divide-y divide-[var(--border)]"
+            >
               {module.knowledge_points.map((point) => {
                 const selected = point.id === selectedId;
-                const current = point.id === nextId
-                const detailId = `mastery-point-${point.id}`
+                const current = point.id === nextId;
+                const detailId = `mastery-point-${point.id}`;
                 return (
                   <li key={point.id}>
                     <button
@@ -206,60 +224,74 @@ export function ModuleOutline({
                       onClick={() => onSelect(selected ? null : point.id)}
                       aria-expanded={selected}
                       aria-controls={detailId}
-                      aria-current={current ? 'step' : undefined}
-                      className={`flex min-h-16 w-full items-start gap-3 px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${selected
+                      aria-current={current ? "step" : undefined}
+                      className={`flex min-h-16 w-full items-start gap-3 px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
+                        selected
                           ? "bg-[var(--muted)]"
                           : "hover:bg-[var(--muted)]/60"
                       }`}
                     >
                       <span className="pt-0.5">
-                      <StatusMark point={point} />
+                        <StatusMark point={point} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span
-                        className={`block break-words text-[13px] leading-5 ${point.status === "new"
-                            ? "text-[var(--muted-foreground)]"
-                            : "text-[var(--foreground)]"
-                        }`}
-                      >
-                        {point.name}
-                      </span>
-                      <span className="mt-1 flex flex-wrap items-center gap-2 text-[11px] leading-4">
+                          className={`block break-words text-[13px] leading-5 ${
+                            point.status === "new"
+                              ? "text-[var(--muted-foreground)]"
+                              : "text-[var(--foreground)]"
+                          }`}
+                        >
+                          {point.name}
+                        </span>
+                        <span className="mt-1 flex flex-wrap items-center gap-2 text-[11px] leading-4">
                           {current && (
-                        <span className="font-medium text-[var(--primary)]">{t("Next")}</span>
-                      )}
-                      <span className="text-[var(--muted-foreground)]">
-                        {statusLabel(point, t)}
-                      </span>
-                      </span>
+                            <span className="font-medium text-[var(--primary)]">
+                              {t("Next")}
+                            </span>
+                          )}
+                          <span className="text-[var(--muted-foreground)]">
+                            {statusLabel(point, t)}
+                          </span>
+                        </span>
                       </span>
                       <ChevronRight
                         aria-hidden="true"
-                        className={`mt-1 h-4 w-4 shrink-0 text-[var(--muted-foreground)] transition-transform motion-reduce:transition-none ${selected ? "rotate-90" : ""
+                        className={`mt-1 h-4 w-4 shrink-0 text-[var(--muted-foreground)] transition-transform motion-reduce:transition-none ${
+                          selected ? "rotate-90" : ""
                         }`}
                       />
                     </button>
                     <div id={detailId} hidden={!selected}>
-                    {selected && (
-                      <ObjectiveDrawer
-                        key={point.id}
-                        pathId={topic.path_id}
-                        objectiveId={point.id}
+                      {selected && (
+                        <ObjectiveDrawer
+                          key={point.id}
+                          pathId={topic.path_id}
+                          objectiveId={point.id}
                           revision={revision}
                           zh={zh}
-                        studyHref={masterySectionRoute({ pathId: topic.path_id, sectionId: point.id, courseId: "", sessions })}
-                        studyLabel={point.status === "new" ? t("Start learning") : t("Continue learning")}
+                          studyHref={masterySectionRoute({
+                            pathId: topic.path_id,
+                            sectionId: point.id,
+                            courseId: "",
+                            sessions,
+                          })}
+                          studyLabel={
+                            point.status === "new"
+                              ? t("Start learning")
+                              : t("Continue learning")
+                          }
                           onClose={() => onSelect(null)}
-                        onOverride={onOverride}
-                      />
-                    )}
-                  </div>
+                          onOverride={onOverride}
+                        />
+                      )}
+                    </div>
                   </li>
                 );
               })}
             </ul>
           </div>
-        )
+        );
       })}
     </section>
   );
@@ -284,9 +316,9 @@ function ObjectiveDrawer({
     objectiveId: string,
     mastered: boolean,
     note: string,
-  ) => Promise<void>
-  studyHref: string
-  studyLabel: string
+  ) => Promise<void>;
+  studyHref: string;
+  studyLabel: string;
 }) {
   const { t } = useTranslation();
   const [report, setReport] = useState<ObjectiveReport | null>(null);
@@ -357,7 +389,7 @@ function ObjectiveDrawer({
           </Link>
 
           {!report.assessed_mastered && (
-            <div className="mt-5 border-t border-[var(--border)] pt-4">
+            <div className="mt-5 pt-1">
               {report.mastery_source === "learner" ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs leading-5 text-[var(--muted-foreground)]">
