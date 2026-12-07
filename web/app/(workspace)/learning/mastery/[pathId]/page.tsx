@@ -408,11 +408,7 @@ export default function MasteryTopicPage() {
 
   const nextLabel = NEXT_LABELS[topic.next.action];
   // The reason comes from the server as-is; only the known labels are catalog copy.
-  const nextCopy = nextLabel
-    ? zh
-      ? nextLabel.zh
-      : t(nextLabel.en)
-    : topic.next.reason;
+  const nextCopy = nextLabel ? t(nextLabel.en) : topic.next.reason;
   const progress = topic.map.counts.total
     ? Math.round((topic.map.counts.mastered / topic.map.counts.total) * 100)
     : 0;
@@ -497,7 +493,7 @@ export default function MasteryTopicPage() {
         </div>
 
         <header className="dt-page-header mt-2 mb-6 flex flex-col gap-4">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-3">
               <div className="min-w-0">
                 <PathTitle
@@ -523,7 +519,7 @@ export default function MasteryTopicPage() {
               </div>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
             <span className="text-[13px] tabular-nums text-[var(--muted-foreground)]">
               {topic.map.counts.mastered}/{topic.map.counts.total}{" "}
               {t("knowledge points")}
@@ -543,7 +539,7 @@ export default function MasteryTopicPage() {
           </div>
         </header>
 
-        <section className="dt-next-up fixed bottom-3 left-4 right-4 z-20 shadow-lg sm:static sm:mt-2 sm:shadow-none">
+        <section className="dt-next-up mt-2">
           <div className="flex min-w-0 items-baseline gap-3">
             <span className="shrink-0 text-[12px] text-[var(--muted-foreground)]">
               {t("Next up")}
@@ -598,9 +594,7 @@ export default function MasteryTopicPage() {
               className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-[13px] font-medium text-[var(--primary-foreground)] transition hover:opacity-90"
             >
               {nextCta
-                ? zh
-                  ? nextCta.zh
-                  : t(nextCta.en)
+                ? t(nextCta.en)
                 : topic.session_count > 0
                   ? t("Continue learning")
                   : t("Begin first waypoint")}

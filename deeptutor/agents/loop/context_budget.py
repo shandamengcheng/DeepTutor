@@ -25,7 +25,6 @@ from deeptutor.services.llm.context_window import (
     known_context_window,
     resolve_effective_context_window,
 )
-from deeptutor.services.session.token_encoding import get_local_token_encoding
 
 logger = logging.getLogger(__name__)
 
@@ -110,11 +109,20 @@ def resolve_window_info(
 def detect_counter_name() -> str:
     """Name of the tokenizer ``count_tokens`` will actually use in this process.
 
-    ``count_tokens`` uses a chars/4 estimate when the local vocabulary is
-    unavailable. Checking the same local loader keeps the reported counter
-    consistent without initiating a synchronous download.
+    Both share the offline-safe acquisition in
+    :mod:`deeptutor.services.session.token_encoding`: the name is
+    ``cl100k_base`` only once a verified local encoding has been acquired in
+    the background, and ``heuristic`` whenever the chars/4 estimate is in
+    play — missing tiktoken, cold cache, or acquisition still pending or
+    failed. Probing that way can neither start the no-timeout CDN download
+    nor block the loop (#2522).
     """
-    return "cl100k_base" if get_local_token_encoding() is not None else "heuristic"
+    # Imported lazily, like ``_default_counter`` below: the session package
+    # pulls in the agent base classes, so a module-level import would close a
+    # cycle.
+    from deeptutor.services.session.token_encoding import ENCODING_NAME, get_local_encoding
+
+    return ENCODING_NAME if get_local_encoding() is not None else "heuristic"
 
 
 def count_conversation_tokens(
@@ -178,14 +186,12 @@ def _build(
     counter: TokenCounter,
 ) -> dict[str, Any]:
     block_totals = _prompt_block_tokens(blocks, counter)
-    from .prompt_blocks import RUNTIME_BLOCK_NAMES
+    from .prompt_blocks import is_runtime_block
 
     runtime_snapshot = next(
         (m for m in reversed(request.messages) if m.get("_context_snapshot")), None
     )
-    dynamic_blocks = (
-        [b for b in blocks if b.name in RUNTIME_BLOCK_NAMES] if runtime_snapshot else []
-    )
+    dynamic_blocks = [b for b in blocks if is_runtime_block(b)] if runtime_snapshot else []
     system_blocks = [b for b in blocks if b not in dynamic_blocks]
     dynamic_tokens = sum(_prompt_block_tokens(dynamic_blocks, counter).values())
     totals: dict[str, int] = {}

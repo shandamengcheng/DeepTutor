@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -47,7 +48,8 @@ import type { SelectedHistorySession } from "@/components/chat/HistorySessionPic
 import type { SelectedQuestionEntry } from "@/components/chat/QuestionBankPicker";
 import type { SelectedRecord } from "@/lib/notebook-selection-types";
 import type { LLMSelection } from "@/features/chat/model/protocol";
-import type { LLMOption } from "@/lib/llm-options";
+import { sameLLMSelection, type LLMOption } from "@/lib/llm-options";
+import { effectiveReasoningEffort } from "@/lib/reasoning-effort";
 import ChatSpaceMenu from "@/components/chat/space/ChatSpaceMenu";
 import type { SpaceMemoryFile } from "@/lib/space-items";
 import type { SelectedBookReference } from "@/lib/book-references";
@@ -87,6 +89,7 @@ type SpaceSelectionCounts = {
 };
 import type { ContextTreeItem } from "./ContextReferenceTree";
 import SelectedResources from "./SelectedResources";
+import ComposerKnowledgeChip from "./ComposerKnowledgeChip";
 import { knowledgeBaseRef } from "@/lib/knowledge-helpers";
 import { ComposerInput, type ComposerInputHandle } from "./ComposerInput";
 import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
@@ -94,6 +97,16 @@ import type { CapabilityDef } from "@/features/capabilities/presentation";
 import AttachmentProcessingStatus from "./AttachmentProcessingStatus";
 import { QuotedPassage } from "./QuotedPassage";
 import { isQuoteAttachment, quoteText } from "@/lib/quote-attachments";
+import {
+  answerSnippet,
+  isAnswerAttachment,
+  readAnswerAttachment,
+} from "@/features/chat/inline-answers/answer-attachment";
+import {
+  answerAnchorId,
+  questionAnchorId,
+  scrollToAnchor,
+} from "@/features/chat/inline-answers/context";
 import type { AttachmentProcessingItem } from "@/features/chat/selectors/attachment-processing";
 import Tooltip from "@/shared/ui/Tooltip";
 import { useCapabilityLabel } from "@/features/ui-layout/tokens";
@@ -308,6 +321,7 @@ export default memo(function ChatComposer({
   showCapabilityChip = true,
   docked = false,
   trayEnd,
+  modelSelectorInTray = false,
 }: {
   taskSessionId?: string | null;
   draftTaskIds?: string[];
@@ -491,6 +505,8 @@ export default memo(function ChatComposer({
   docked?: boolean;
   /** A surface's own control at the far end of the tray (who answers). */
   trayEnd?: ReactNode;
+  /** Move the model and reasoning pickers into the tray bar. */
+  modelSelectorInTray?: boolean;
 }) {
   const { t } = useTranslation();
   const capabilityLabel = useCapabilityLabel();
@@ -526,6 +542,9 @@ export default memo(function ChatComposer({
   const CapIcon = activeCap.icon;
 
   const [hasContent, setHasContent] = useState(false);
+  const [requestedResourceKey, setRequestedResourceKey] = useState<
+    string | undefined
+  >(undefined);
   const [moreCapsOpen, setMoreCapsOpen] = useState(false);
   const [lastCapMenuOpen, setLastCapMenuOpen] = useState(capMenuOpen);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -889,6 +908,80 @@ export default memo(function ChatComposer({
     [onSelectCapability, setMoreCapsOpen],
   );
 
+  // The model backing the effort selector: the conversation's selection,
+  // falling back to the account default exactly like ModelSelector renders.
+  const effortModelOption = useMemo(
+    () =>
+      llmOptions.find((option) =>
+        sameLLMSelection(option, llmSelection ?? activeLLMDefault),
+      ) ?? null,
+    [llmOptions, llmSelection, activeLLMDefault],
+  );
+
+  // Switching models drops any reasoning-effort override: the new model may
+  // not support the stored level, and #641's contract is that only values
+  // the selected model supports are sent.
+  const handleSelectLLM = useCallback(
+    (selection: LLMSelection | null) => {
+      onSelectLLM(
+        selection
+          ? { profile_id: selection.profile_id, model_id: selection.model_id }
+          : null,
+      );
+    },
+    [onSelectLLM],
+  );
+
+  const handleSelectReasoningEffort = useCallback(
+    (effort: string | null) => {
+      const base = llmSelection ?? activeLLMDefault;
+      if (!base) return;
+      onSelectLLM(
+        effort
+          ? {
+              profile_id: base.profile_id,
+              model_id: base.model_id,
+              reasoning_effort: effort,
+            }
+          : { profile_id: base.profile_id, model_id: base.model_id },
+      );
+    },
+    [llmSelection, activeLLMDefault, onSelectLLM],
+  );
+
+  const handleSelectModelReasoning = useCallback(
+    (selection: LLMSelection, effort: string | null) => {
+      onSelectLLM(
+        effort
+          ? {
+              profile_id: selection.profile_id,
+              model_id: selection.model_id,
+              reasoning_effort: effort,
+            }
+          : {
+              profile_id: selection.profile_id,
+              model_id: selection.model_id,
+            },
+      );
+    },
+    [onSelectLLM],
+  );
+
+  // A persisted override the selected model no longer supports (#641 —
+  // e.g. a saved `xhigh` after the catalog restricts the model to
+  // low/high) is dropped from the conversation's selection once the model
+  // options are loaded, reusing the selector's own onChange persist path.
+  // While the option is still unresolved (loading, or the catalog no
+  // longer lists the profile) nothing is cleared, so a legit value
+  // survives startup; the send path instead omits an override it cannot
+  // validate.
+  useEffect(() => {
+    const override = llmSelection?.reasoning_effort;
+    if (!override || !effortModelOption) return;
+    if (effectiveReasoningEffort(effortModelOption, override)) return;
+    handleSelectReasoningEffort(null);
+  }, [llmSelection, effortModelOption, handleSelectReasoningEffort]);
+
   // Functional-update form keeps `handleInputChange` identity stable across
   // every keystroke (no `hasContent` in deps), so the memoized ComposerInput
   // doesn't get re-rendered just because we observed a content-empty toggle.
@@ -1038,7 +1131,7 @@ export default memo(function ChatComposer({
   const contextTreeItems: ContextTreeItem[] = [
     // Quotes are drawn as passages above the input, not listed as files.
     ...attachments.flatMap((file, index): ContextTreeItem[] =>
-      isQuoteAttachment(file)
+      isQuoteAttachment(file) || isAnswerAttachment(file)
         ? []
         : [
             {
@@ -1124,6 +1217,15 @@ export default memo(function ChatComposer({
     })),
   ];
 
+  const selectedKnowledgeNames = selectedKnowledgeBases.map(
+    (id) =>
+      knowledgeBases.find((kb) => knowledgeBaseRef(kb) === id)?.name || id,
+  );
+  // The selected knowledge bases live beside the Resources trigger now, so
+  // they no longer consume a row above the textarea.
+  const contextChips = contextTreeItems.filter(
+    (item) => !item.key.startsWith("kb-"),
+  );
   // The mode, skills and connectors from the tray open the message itself
   // instead of joining the attachments: they say how to answer, not what to
   // read. The mode goes first, the way a command would.
@@ -1357,6 +1459,32 @@ export default memo(function ChatComposer({
     });
   }
 
+  const trayEndContent = modelSelectorInTray ? (
+    <div className="dt-tray-menu is-end flex min-w-0 items-center gap-0.5">
+      {trayEnd}
+      <ModelSelector
+        localAgents={connectedAgents}
+        selectedLocalAgent={selectedAgent}
+        onLocalAgentChange={onSelectAgent}
+        compact
+        options={llmOptions}
+        activeDefault={activeLLMDefault}
+        value={llmSelection}
+        loading={llmOptionsLoading}
+        error={llmOptionsError}
+        onChange={handleSelectLLM}
+        onSelectReasoning={handleSelectModelReasoning}
+        onRefresh={onRefreshLLMOptions}
+      />
+    </div>
+  ) : (
+    trayEnd
+  );
+  const composerAnswers = attachments.flatMap((file, index) => {
+    const payload = readAnswerAttachment(file);
+    return payload ? [{ payload, index }] : [];
+  });
+
   return (
     <div
       ref={composerRef}
@@ -1365,7 +1493,7 @@ export default memo(function ChatComposer({
         // narrow margin instead of the page's wide gutter.
         docked
           ? "px-3 pb-3 pt-1"
-          : `px-6 pb-5 ${hasMessages ? "pt-1 max-w-[960px]" : "max-w-[768px]"}`
+          : `px-6 pb-7 ${hasMessages ? "pt-1 max-w-[960px]" : "max-w-[768px]"}`
       }`}
       style={{
         transition: "max-width 650ms cubic-bezier(0.16, 1, 0.3, 1)",
@@ -1414,6 +1542,45 @@ export default memo(function ChatComposer({
           />
 
           {inputHeader}
+          {composerAnswers.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 px-3 pt-2">
+              {composerAnswers.map(({ payload, index }) => (
+                <span
+                  key={`answer-${index}`}
+                  id={answerAnchorId(undefined, payload.question_id)}
+                  className="inline-flex max-w-full items-start gap-1 rounded-lg border border-[var(--border)]/70 bg-[var(--secondary)] px-2 py-1 text-[12px] text-[var(--foreground)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      scrollToAnchor(
+                        questionAnchorId(
+                          payload.source_message_id,
+                          payload.question_id,
+                        ),
+                      )
+                    }
+                    className="min-w-0 text-left hover:underline"
+                  >
+                    <span className="block max-w-[280px] truncate text-[10.5px] leading-tight text-[var(--muted-foreground)]">
+                      {payload.question || payload.question_id}
+                    </span>
+                    <span className="block max-w-[280px] truncate">
+                      {answerSnippet(payload.answer)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("Remove")}
+                    onClick={() => onRemoveAttachment(index)}
+                    className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+                  >
+                    <X size={12} strokeWidth={2} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
           {attachments.map((file, index) =>
             isQuoteAttachment(file) ? (
               <QuotedPassage
@@ -1423,7 +1590,7 @@ export default memo(function ChatComposer({
               />
             ) : null,
           )}
-          <SelectedResources items={contextTreeItems} />
+          <SelectedResources items={contextChips} />
           <AttachmentProcessingStatus items={attachmentProcessing} />
           {inputFooter}
           <ComposerInput
@@ -1494,8 +1661,12 @@ export default memo(function ChatComposer({
                     selectedCount={contextTreeItems.length}
                     items={resourceItems}
                     open={spaceMenuOpen}
-                    onOpenChange={onSetSpaceMenuOpen}
-                    onBack={() => {}}
+                    requestedKey={requestedResourceKey}
+                    onOpenChange={(open) => {
+                      onSetSpaceMenuOpen(open);
+                      if (!open) setRequestedResourceKey(undefined);
+                    }}
+                    onBack={() => setRequestedResourceKey(undefined)}
                     triggerRef={spaceBtnRef}
                     panelRef={spaceMenuRef}
                     materials={(query) => (
@@ -1526,6 +1697,21 @@ export default memo(function ChatComposer({
                     )}
                   />
                 }
+
+                {selectedKnowledgeNames.length > 0 ? (
+                  <ComposerKnowledgeChip
+                    names={selectedKnowledgeNames}
+                    onOpen={() => {
+                      setRequestedResourceKey("knowledge");
+                      onSetSpaceMenuOpen(true);
+                    }}
+                    onRemove={
+                      selectedKnowledgeBases.length === 1 && onToggleKB
+                        ? () => onToggleKB(selectedKnowledgeBases[0])
+                        : undefined
+                    }
+                  />
+                ) : null}
 
                 {showCapabilityChip && !modeInTray && (
                   <div className="relative min-w-0 max-w-full">
@@ -1668,18 +1854,21 @@ export default memo(function ChatComposer({
               </div>
 
               <div className={styles.actions}>
-                <ModelSelector
-                  options={llmOptions}
-                  localAgents={connectedAgents}
-                  selectedLocalAgent={selectedAgent}
-                  activeDefault={activeLLMDefault}
-                  value={llmSelection}
-                  loading={llmOptionsLoading}
-                  error={llmOptionsError}
-                  onChange={onSelectLLM}
-                  onLocalAgentChange={onSelectAgent}
-                  onRefresh={onRefreshLLMOptions}
-                />
+                {!modelSelectorInTray ? (
+                  <ModelSelector
+                    localAgents={connectedAgents}
+                    selectedLocalAgent={selectedAgent}
+                    onLocalAgentChange={onSelectAgent}
+                    options={llmOptions}
+                    activeDefault={activeLLMDefault}
+                    value={llmSelection}
+                    loading={llmOptionsLoading}
+                    error={llmOptionsError}
+                    onChange={handleSelectLLM}
+                    onSelectReasoning={handleSelectModelReasoning}
+                    onRefresh={onRefreshLLMOptions}
+                  />
+                ) : null}
 
                 {contextBudget ? (
                   <ContextBudgetChip budget={contextBudget} />
@@ -1794,7 +1983,8 @@ export default memo(function ChatComposer({
         trayCreate ||
         answerMode ||
         partnerLinks ||
-        trayEnd ? (
+        trayEnd ||
+        modelSelectorInTray ? (
           <ComposerTray
             controls={controls}
             placement={hasMessages || docked ? "up" : "down"}
@@ -1811,7 +2001,7 @@ export default memo(function ChatComposer({
             create={trayCreate}
             partners={partnerLinks}
             answer={answerMode}
-            end={trayEnd}
+            end={trayEndContent}
           />
         ) : null}
       </div>

@@ -33,6 +33,7 @@ class SubagentCapability(KnowledgeCapability):
 
     name = "subagent"
     owned_tools = SUBAGENT_TOOL_NAMES
+    coexisting_tools = ("web_search", "web_fetch")
 
     def is_active(self, context: UnifiedContext) -> bool:
         from deeptutor.capabilities.subagent.model_runtime import selected_subagent_is_active
